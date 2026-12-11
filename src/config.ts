@@ -17,9 +17,9 @@ const MAX_CLOCK_TOLERANCE_SECONDS = 30;
 export interface Config {
   /** Ninjafy's DEDICATED customer-MCP key set. Never the shared key set. */
   jwksUrl: URL;
-  /** The integration's row UUID, shown on the Ninjafy approval screen. */
+  /** The integration's row UUID, issued by Ninjafy. No approval screen serves it yet. */
   audience: string;
-  /** The owning organization's id, shown on the Ninjafy approval screen. */
+  /** The owning organization's Ninjafy id. No approval screen serves it yet. */
   organizationId: string;
   /** Seconds of clock skew allowed when checking `exp`. At most 30. */
   clockToleranceSeconds: number;
@@ -67,8 +67,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const audience = required('NINJAFY_AUDIENCE');
     if (!UUID_RE.test(audience)) {
       throw new Error(
-        `NINJAFY_AUDIENCE must be the integration row UUID shown on the approval screen, not a short ` +
-          `name. Got ${JSON.stringify(audience)}.`,
+        `NINJAFY_AUDIENCE must be the integration row UUID Ninjafy issues for this ` +
+          `integration, not a short name. Got ${JSON.stringify(audience)}.`,
       );
     }
 

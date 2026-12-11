@@ -55,13 +55,27 @@ own, long after whoever installed it read anything.
 npm install
 
 # All three are required. There is no way to disable verification.
+# None of these three values can be obtained yet: see the note below.
 export NINJAFY_JWKS_URL='https://<your-ninjafy-host>/.well-known/customer-mcp-jwks.json'
-export NINJAFY_AUDIENCE='<the integration row UUID from the approval screen>'
-export NINJAFY_ORG='<your organization id from the approval screen>'
+export NINJAFY_AUDIENCE='<the integration row UUID Ninjafy will give you>'
+export NINJAFY_ORG='<your Ninjafy organization id>'
 
 npm test          # the whole suite, no network needed
 npm run dev       # listens on :8080
 ```
+
+**Where these values come from, and why you cannot get them yet.** All three are
+meant to be handed to you when an administrator in your organization approves the
+integration. **That approval screen does not exist yet**, the key set URL above
+returns a 404, and nothing on the Ninjafy side issues these tokens. The suite runs
+and the server boots against a key set you generate yourself (see "Checking a
+deployed server" below), but a server built today has no counterparty, and there is
+currently no way to obtain the real values.
+
+The audience is deliberately an opaque UUID rather than a short name, so it is not
+a value you can derive or guess. It names one integration in one organization,
+which is what stops a token minted for somebody else being replayed against your
+server.
 
 Configuration is resolved before the server listens, so a missing or wrong value
 is a crash on deploy rather than a server quietly accepting things it cannot

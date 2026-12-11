@@ -47,8 +47,8 @@ requirement.
 | Signature | ES256, key from the dedicated key set | Proves Ninjafy minted it |
 | `typ` (header) | `ninjafy-mcp-call+jwt` | Separates this token family from every other |
 | `iss` | `ninjafy-customer-mcp-broker` | No other Ninjafy token uses this issuer |
-| `aud` | your integration's **row UUID**, shown on the approval screen | See the warning below |
-| `org` | your organization's id, shown on the approval screen | A second, independent tenant binding |
+| `aud` | your integration's **row UUID**, issued by Ninjafy. No surface serves it yet | See the warning below |
+| `org` | your organization's Ninjafy id, issued alongside the `aud` | A second, independent tenant binding |
 | `exp` | not passed, with at most **30 seconds** of clock tolerance | Tokens live at most 60 seconds |
 | `mcp_method` | equal to the JSON-RPC method of the request in hand | Binds the token to one method |
 | `tool` | on `tools/call`, equal to the tool being called | Binds the token to one tool |
@@ -196,7 +196,7 @@ here rather than left implied.**
 - [ ] Streamable HTTP over HTTPS, POST only, no GET stream, batches refused
 - [ ] ES256 verified against the dedicated `/customer-mcp-jwks.json` key set
 - [ ] All ten checks in the table, in one step, before dispatch
-- [ ] `aud` compared against the row UUID from the approval screen
+- [ ] `aud` compared against the configured integration row UUID
 - [ ] `jti` recorded atomically, retained until expiry plus tolerance
 - [ ] A shared `jti` store if more than one instance runs
 - [ ] `args_sha256` recomputed from the arguments actually being run
