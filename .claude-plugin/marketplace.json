@@ -1,0 +1,14 @@
+{
+  "name": "ninjafy-mcp",
+  "description": "Reference material for building a customer-hosted MCP server that Ninjafy can call.",
+  "owner": { "name": "Integrity Labs", "url": "https://ninjafy.com" },
+  "plugins": [
+    {
+      "name": "ninjafy-customer-mcp",
+      "source": "./",
+      "category": "integrations",
+      "tags": ["mcp", "ninjafy"],
+      "description": "DRAFT contract, not yet live: Ninjafy does not issue these tokens yet. Guidance for building an MCP server that Ninjafy calls on an agent's behalf."
+    }
+  ]
+}

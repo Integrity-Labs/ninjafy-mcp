@@ -31,6 +31,24 @@ The token id store is deliberately behind an interface
 in-memory and works for exactly one instance. Running more than one requires a
 shared store, and the file says what shape it needs.
 
+## Using the skill in your own codebase
+
+Cloning this repository is enough to get the authoring guidance: the skill in
+`.claude/skills/` loads whenever you work inside the clone.
+
+To have it available while you work in **your own** codebase instead, install it
+as a plugin:
+
+```
+/plugin marketplace add brad07/ninjafy-mcp
+/plugin install ninjafy-customer-mcp --marketplace brad07/ninjafy-mcp
+```
+
+The plugin version is pinned to the contract version, so it is `0.1.0-draft`
+until the contract stops being a draft. It carries the same warning as the top of
+`REQUIREMENTS.md`, and for the same reason: an installed skill activates on its
+own, long after whoever installed it read anything.
+
 ## Quick start
 
 ```bash
