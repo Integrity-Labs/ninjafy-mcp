@@ -1,0 +1,146 @@
+{
+  "description": "Shared test vectors for the args_sha256 claim. Both the Ninjafy side that mints the claim and the customer side that verifies it must reproduce every canonical string and digest here. Canonicalisation is RFC 8785 restricted to JSON-representable values; the digest is lowercase hex SHA-256 over the UTF-8 bytes of the canonical string.",
+  "vectors": [
+    {
+      "name": "object keys are sorted",
+      "arguments": {
+        "b": 2,
+        "a": 1
+      },
+      "canonical": "{\"a\":1,\"b\":2}",
+      "args_sha256": "43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
+    },
+    {
+      "name": "nested objects are sorted at every level",
+      "arguments": {
+        "z": {
+          "d": 4,
+          "c": 3
+        },
+        "a": [
+          {
+            "y": 2,
+            "x": 1
+          }
+        ]
+      },
+      "canonical": "{\"a\":[{\"x\":1,\"y\":2}],\"z\":{\"c\":3,\"d\":4}}",
+      "args_sha256": "6e194c4bbdf9e01175b5880e32792ecd72832d9444a242fe3c92023978b146fa"
+    },
+    {
+      "name": "array order is preserved",
+      "note": "Sorting an array would make two different requests share one digest.",
+      "arguments": {
+        "ids": [
+          3,
+          1,
+          2
+        ]
+      },
+      "canonical": "{\"ids\":[3,1,2]}",
+      "args_sha256": "2432a382194ccff61576ead5096e48ad8758fbbf3b52be450f99f519031838a4"
+    },
+    {
+      "name": "keys sort by UTF-16 code unit, not by code point",
+      "note": "The emoji is a surrogate pair beginning 0xD83D, which is BELOW 0xFFFD as a code unit and ABOVE U+FFFD as a code point. A sort by code point puts these the other way round and produces a different digest. This is the most common porting mistake.",
+      "arguments": {
+        "😀": "emoji",
+        "�": "replacement"
+      },
+      "canonical": "{\"😀\":\"emoji\",\"�\":\"replacement\"}",
+      "args_sha256": "abee91c75c6e64cb855f0aec3e76e49f2980b4188c647c48536db583de636fae"
+    },
+    {
+      "name": "absent arguments hash as an empty object",
+      "note": "A tools/call may omit params.arguments. Absent and {} are the same value, so they share one digest.",
+      "arguments": null,
+      "canonical": "{}",
+      "args_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "an explicitly empty object",
+      "arguments": {},
+      "canonical": "{}",
+      "args_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "large and small numbers use exponent form",
+      "arguments": {
+        "big": 1e+30,
+        "small": 1e-7
+      },
+      "canonical": "{\"big\":1e+30,\"small\":1e-7}",
+      "args_sha256": "1b5b66e99d4d569265c61dc5c609f26de4bd24351c340d99610c87bc298930c0"
+    },
+    {
+      "name": "negative zero serialises as zero",
+      "arguments": {
+        "n": 0
+      },
+      "canonical": "{\"n\":0}",
+      "args_sha256": "f3013f933b9fb80ab6d995e7ad9da36f683837ba1d81e950c943d40111eac2f0"
+    },
+    {
+      "name": "integers carry no decimal point",
+      "arguments": {
+        "n": 42,
+        "f": 1.5
+      },
+      "canonical": "{\"f\":1.5,\"n\":42}",
+      "args_sha256": "221cb73f7f9821a1f77509646b8de0021b0e887c4c4efa0db31e37b97938bf7a"
+    },
+    {
+      "name": "strings use the two-character escapes",
+      "arguments": {
+        "s": "a\"b\\c\nd\te"
+      },
+      "canonical": "{\"s\":\"a\\\"b\\\\c\\nd\\te\"}",
+      "args_sha256": "3fe8db26dc2df0fc1e6cea51d173b76578b486002a00307b508f9fa116c30a36"
+    },
+    {
+      "name": "non-ASCII characters are not escaped",
+      "note": "Output is UTF-8. Only the characters JSON requires escaping are escaped.",
+      "arguments": {
+        "s": "café 中文"
+      },
+      "canonical": "{\"s\":\"café 中文\"}",
+      "args_sha256": "485676bda478df69ff0ef72a5ecd30017681e119ecfd9e2d257025782cbfa2ba"
+    },
+    {
+      "name": "booleans and null are literals",
+      "arguments": {
+        "t": true,
+        "f": false,
+        "n": null
+      },
+      "canonical": "{\"f\":false,\"n\":null,\"t\":true}",
+      "args_sha256": "22e00dc2f7b01420f940fbdbfbdf34fa0667cc6500186495023ba37722cbd05e"
+    },
+    {
+      "name": "a realistic write payload",
+      "arguments": {
+        "ticket_id": "T-1",
+        "comment": "Replaced the toner."
+      },
+      "canonical": "{\"comment\":\"Replaced the toner.\",\"ticket_id\":\"T-1\"}",
+      "args_sha256": "c1d7d18f5b14915c1cb8cff4c372ad96f0cb391223f003c944f0069ccf181022"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "undefined property",
+      "note": "{ \"a\": undefined }",
+      "why": "JSON has no undefined. Omit the property. A canonicaliser that emits null here produces a digest no conforming implementation reproduces."
+    },
+    {
+      "name": "NaN",
+      "note": "{ \"a\": NaN }",
+      "why": "Not a JSON number and has no canonical form."
+    },
+    {
+      "name": "Infinity",
+      "note": "{ \"a\": Infinity }",
+      "why": "Not a JSON number and has no canonical form."
+    }
+  ]
+}

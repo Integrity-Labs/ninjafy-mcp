@@ -1,0 +1,134 @@
+# Ninjafy customer-hosted MCP reference server
+
+A small, complete MCP server that meets every requirement in
+[`REQUIREMENTS.md`](./REQUIREMENTS.md), so you can read a working example rather
+than only a specification.
+
+**Status: DRAFT, contract version 0.1.0-draft.** The Ninjafy side that issues
+these tokens is not live yet. Build against this to review the contract, not to
+put a server into production expecting calls.
+
+## What it demonstrates
+
+Ninjafy mints a fresh, single-use token for every individual call to your
+server. The hard part is not checking a signature, it is checking that **the
+request in front of you is the request the token was minted for**. This server
+does that in one place, before anything is dispatched:
+
+* [`src/verify.ts`](./src/verify.ts) is the single verification step. Signature,
+  token type, issuer, audience, organization, expiry, method, tool, argument
+  digest, then a single-use token id, in that order.
+* [`src/canonical-json.ts`](./src/canonical-json.ts) computes the argument
+  digest. This is the one value your server and Ninjafy must compute
+  identically, so it is the first thing to port and the first thing to test.
+* [`src/server.ts`](./src/server.ts) shows where verification sits relative to
+  dispatch, and refuses the request shapes no single token can authorise.
+* [`src/tools.ts`](./src/tools.ts) shows a read tool and a write tool, with
+  closed schemas, honest annotations and an idempotent write.
+
+The token id store is deliberately behind an interface
+([`src/jti-store.ts`](./src/jti-store.ts)): the implementation here is
+in-memory and works for exactly one instance. Running more than one requires a
+shared store, and the file says what shape it needs.
+
+## Quick start
+
+```bash
+npm install
+
+# All three are required. There is no way to disable verification.
+export NINJAFY_JWKS_URL='https://<your-ninjafy-host>/.well-known/customer-mcp-jwks.json'
+export NINJAFY_AUDIENCE='<the integration row UUID from the approval screen>'
+export NINJAFY_ORG='<your organization id from the approval screen>'
+
+npm test          # the whole suite, no network needed
+npm run dev       # listens on :8080
+```
+
+Configuration is resolved before the server listens, so a missing or wrong value
+is a crash on deploy rather than a server quietly accepting things it cannot
+verify.
+
+## The test suite is the point
+
+Most of the value here is in the tests, not the server.
+
+**Every token in [`test/auth.test.ts`](./test/auth.test.ts) is correct in every
+respect except one.** That is what makes the suite discriminating: if you delete
+any single check from `verify.ts`, exactly one test turns red and its name tells
+you which check went missing. A token with two defects would stay refused by a
+server that had quietly stopped enforcing one of them.
+
+**Every refusal also asserts that no tool ran.** A 401 returned after a side
+effect has already been committed is not a refusal, and a status code on its own
+cannot tell the two apart.
+
+The suite covers the six probes Ninjafy sends at approval, plus the checks those
+probes cannot reach. Those probes only ever touch `tools/list`, so they can show
+that verification exists somewhere; only your own tests can show that your
+`tools/call` path goes through it.
+
+### Shared vectors
+
+[`vectors/args-sha256.json`](./vectors/args-sha256.json) states the arguments,
+the canonical string and the digest for each case that has caused a
+disagreement, including the UTF-16 versus code-point key ordering trap and the
+values that must be refused rather than coerced.
+
+**Test your implementation against that file, not against ours.** A minter and a
+verifier written by the same hand agree with each other by construction; only
+shared data catches a real disagreement.
+
+## Checking a deployed server
+
+The suite above runs in-process. Once your server is deployed somewhere, the
+conformance runner presents the same malformed tokens to it over HTTPS:
+
+```bash
+npm run conformance -- keygen
+# publish conformance-keys/jwks.json at an https URL ending in
+# /customer-mcp-jwks.json, point NINJAFY_JWKS_URL at it, restart the server
+
+npm run conformance -- probe \
+  --url https://your-server.example.com/mcp \
+  --key conformance-keys/private-jwk.json \
+  --aud <integration row UUID> --org <organization id> \
+  --read-tool <a read-only tool name>
+```
+
+Three things to know before reading a result.
+
+**The generated key set is for testing only.** Its private half is a file on
+your disk, so a live server pointed at that key set can be driven by anyone who
+reads the file. Switch `NINJAFY_JWKS_URL` back to Ninjafy afterwards.
+
+**A positive control failing ends the run as INCONCLUSIVE.** A server that
+refuses everything would otherwise pass every refusal probe, which is the shape
+of a misconfigured server rather than a compliant one.
+
+**A pass is not an approval, and it cannot see inside your server.** Refusals
+are a uniform 401 by design, so the runner shows that a bad token was refused
+and never why. It also cannot show that a refused call did not reach your tool
+handler. That assertion lives in the in-process suite, with a recording double,
+and it is the one worth copying into your own tests first.
+
+Every `tools/call` probe is aimed at the read-only tool you name, so a run never
+writes anything. Tool-mismatch is built from a token minted for a tool name that
+does not exist.
+
+## Porting this to another language
+
+In this order:
+
+1. The canonical JSON and digest, verified against `vectors/args-sha256.json`.
+2. The single verification step, with the claim checks in the same order.
+3. The refusal tests, keeping one defect per token.
+4. The transport rules: POST only, no stream, no batches.
+
+The conformance runner is language-neutral: it talks HTTP, so it checks a server
+written in anything.
+
+## Licence
+
+MIT, see [LICENSE](./LICENSE). Provided as an example to build from. Copy it,
+change it, keep nothing.
