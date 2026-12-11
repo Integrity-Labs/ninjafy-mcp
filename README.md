@@ -53,29 +53,56 @@ own, long after whoever installed it read anything.
 
 ```bash
 npm install
-
-# All three are required. There is no way to disable verification.
-# None of these three values can be obtained yet: see the note below.
-export NINJAFY_JWKS_URL='https://<your-ninjafy-host>/.well-known/customer-mcp-jwks.json'
-export NINJAFY_AUDIENCE='<the integration row UUID Ninjafy will give you>'
-export NINJAFY_ORG='<your Ninjafy organization id>'
-
 npm test          # the whole suite, no network needed
+```
+
+The suite needs no configuration and no network. Running the server needs three
+variables, all required, with no way to disable verification.
+
+### You do not need anything from Ninjafy to start
+
+Generate your own audience and org id. The server checks only that the audience
+is a **UUID**, never that it is a real one, and while you are developing you are
+minting the test tokens as well, so any UUID works as long as the same one goes
+in both places.
+
+```bash
+node -e 'console.log(crypto.randomUUID())'   # your development audience
+node -e 'console.log(crypto.randomUUID())'   # your development org id
+```
+
+```bash
+export NINJAFY_AUDIENCE='paste-the-first-uuid-here'
+export NINJAFY_ORG='paste-the-second-uuid-here'
+export NINJAFY_JWKS_URL='https://<your own test key set>/customer-mcp-jwks.json'
+
 npm run dev       # listens on :8080
 ```
 
-**Where these values come from, and why you cannot get them yet.** All three are
-meant to be handed to you when an administrator in your organization approves the
-integration. **That approval screen does not exist yet**, the key set URL above
-returns a 404, and nothing on the Ninjafy side issues these tokens. The suite runs
-and the server boots against a key set you generate yourself (see "Checking a
-deployed server" below), but a server built today has no counterparty, and there is
-currently no way to obtain the real values.
+**Generate them once and keep them.** The comparison is an exact string match,
+so a fresh UUID in your next shell makes every token fail as a bare `401` with
+nothing to say why. For the same reason, beware that `uuidgen` on macOS prints
+UPPERCASE while `crypto.randomUUID()` prints lowercase: mixing the two is a
+mismatch that looks exactly like a broken server. Pick one and use that exact
+string everywhere, including the conformance runner's `--aud` and `--org`.
 
-The audience is deliberately an opaque UUID rather than a short name, so it is not
-a value you can derive or guess. It names one integration in one organization,
-which is what stops a token minted for somebody else being replayed against your
-server.
+`NINJAFY_JWKS_URL` is the one value you cannot invent, because the server
+fetches it. Generate a test key set with `npm run conformance -- keygen` and
+serve it at an https URL whose path ends in `/customer-mcp-jwks.json`. See
+"Checking a deployed server" below.
+
+### The real values, and why you cannot get them yet
+
+All three are meant to be handed to you when an administrator in your
+organization approves the integration. **That approval screen does not exist
+yet**, the Ninjafy key set URL returns a `404`, and nothing on the Ninjafy side
+issues these tokens, so a server built today has no counterparty. When the real
+values exist you swap them in and change nothing else.
+
+The audience is deliberately an opaque UUID rather than a short name, so it is
+not a value you can derive or guess. It names one integration in one
+organization, which is what stops a token minted for somebody else being
+replayed against your server.
 
 Configuration is resolved before the server listens, so a missing or wrong value
 is a crash on deploy rather than a server quietly accepting things it cannot
@@ -124,7 +151,7 @@ npm run conformance -- keygen
 npm run conformance -- probe \
   --url https://your-server.example.com/mcp \
   --key conformance-keys/private-jwk.json \
-  --aud <integration row UUID> --org <organization id> \
+  --aud "$NINJAFY_AUDIENCE" --org "$NINJAFY_ORG" \
   --read-tool <a read-only tool name>
 ```
 
