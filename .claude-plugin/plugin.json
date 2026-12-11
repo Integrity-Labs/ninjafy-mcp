@@ -4,8 +4,8 @@
   "version": "0.1.0-draft",
   "description": "DRAFT contract, not yet live: Ninjafy does not issue these tokens yet. Guidance for building an MCP server that Ninjafy calls on an agent's behalf, with every call passing a server-side approval gate.",
   "author": { "name": "Integrity Labs", "url": "https://ninjafy.com" },
-  "homepage": "https://github.com/brad07/ninjafy-mcp",
-  "repository": "https://github.com/brad07/ninjafy-mcp",
+  "homepage": "https://github.com/Integrity-Labs/ninjafy-mcp",
+  "repository": "https://github.com/Integrity-Labs/ninjafy-mcp",
   "license": "MIT",
   "keywords": ["mcp", "ninjafy", "integration"],
   "skills": ["./.claude/skills/"]

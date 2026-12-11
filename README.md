@@ -40,8 +40,8 @@ To have it available while you work in **your own** codebase instead, install it
 as a plugin:
 
 ```
-/plugin marketplace add brad07/ninjafy-mcp
-/plugin install ninjafy-customer-mcp --marketplace brad07/ninjafy-mcp
+/plugin marketplace add Integrity-Labs/ninjafy-mcp
+/plugin install ninjafy-customer-mcp --marketplace Integrity-Labs/ninjafy-mcp
 ```
 
 The plugin version is pinned to the contract version, so it is `0.1.0-draft`
