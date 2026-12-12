@@ -79,6 +79,11 @@ export NINJAFY_JWKS_URL='https://<your own test key set>/customer-mcp-jwks.json'
 npm run dev       # listens on :8080
 ```
 
+Two optional variables exist as well. `PORT` moves the listener off `8080`.
+`NINJAFY_CLOCK_TOLERANCE_SECONDS` allows clock skew when checking `exp`, up to
+a hard maximum of 30; it defaults to 0, and a wider window extends how long a
+token stays replayable, so raise it only if your clocks demand it.
+
 **Generate them once and keep them.** The comparison is an exact string match,
 so a fresh UUID in your next shell makes every token fail as a bare `401`. The
 401 itself says nothing, deliberately, but the server's log does: read it. Every
@@ -114,6 +119,9 @@ trusts an *issuer*; serve a certificate signed by a local CA and point Node at
 that CA:
 
 ```bash
+# local-tls/ is gitignored: two of these files are private keys.
+mkdir -p local-tls && cd local-tls
+
 # a local CA, then a certificate for localhost signed by it
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 7 \
   -subj "/CN=Local Test CA" -addext "basicConstraints=critical,CA:TRUE"
@@ -122,13 +130,25 @@ openssl req -new -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr \
 openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
   -out leaf.pem -days 7 \
   -extfile <(printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth')
+cd ..
+```
 
-# serve conformance-keys/jwks.json over https with leaf.pem, then start the
-# server with the CA trusted. This is read at process start, so it must be set
-# before the server boots, not after.
-export NODE_EXTRA_CA_CERTS="$PWD/ca.pem"
+Then serve the key set with that certificate, in its own terminal. This serves
+the public half only, and refuses outright if you point it at the private one:
+
+```bash
+npm run conformance -- serve --cert local-tls/leaf.pem --key local-tls/leaf.key
+```
+
+```bash
+# In the terminal that will run the server. NODE_EXTRA_CA_CERTS is read at
+# process start, so it must be set BEFORE the server boots, not after.
+export NODE_EXTRA_CA_CERTS="$PWD/local-tls/ca.pem"
 export NINJAFY_JWKS_URL='https://localhost:8443/.well-known/customer-mcp-jwks.json'
 ```
+
+Only the **path suffix** `/customer-mcp-jwks.json` is checked, so the port and
+the `/.well-known/` prefix above are an example rather than a requirement.
 
 **Never reach for `NODE_TLS_REJECT_UNAUTHORIZED=0`.** It makes this work by
 switching off the verification you are here to test, and it passes just as
@@ -160,15 +180,30 @@ then refuses every call. It is not mistaken for a bad token: those refusals are
 logged as `keyset-unreachable`, with the underlying TLS or DNS code, which is a
 different fault with a different fix.
 
+### This server speaks HTTP, and the contract requires HTTPS
+
+`src/server.ts` builds a plain `node:http` listener, which is why the examples
+above probe it over `http://127.0.0.1`. That is fine while you develop and is
+not acceptable for a deployment Ninjafy calls: terminate TLS in front of it,
+with whatever your platform already uses (a load balancer, an ingress, a
+reverse proxy), and publish the `https://` URL. Nothing in this server needs to
+change for that, which is why it does no TLS of its own.
+
 ### Serving your own tools
 
 `src/main.ts` passes no tools, so it serves the demo surface from
 `src/tools.ts`. Replace them either way round: edit that file in place, or keep
 your surface in your own module and hand it over, which is what the tests do.
 
+In `src/main.ts`:
+
 ```ts
 createMcpHttpServer({ config, tools: createMyTools() }).listen(config.port);
 ```
+
+The test harness takes them too, so the refusal tests keep working against your
+surface rather than the demo one: `startHarness({ tools: createMyTools() })`
+records every invocation, which is what lets a test assert that nothing ran.
 
 Either way the rules in `src/tools.ts` still apply, and `Deps` in
 `src/server.ts` is where the other seams are: the token id store, and a refusal
@@ -219,6 +254,15 @@ npm run conformance -- probe \
   --key conformance-keys/private-jwk.json \
   --aud "$NINJAFY_AUDIENCE" --org "$NINJAFY_ORG" \
   --read-tool <a read-only tool name>
+```
+
+`--read-tool` must name a tool this server really has, spelled as `tools/list`
+reports it, and it must succeed when the probe calls it. With no `--read-args`
+it is called with **no arguments**, so a read tool with a required argument
+needs them supplied:
+
+```bash
+  --read-tool get_order --read-args '{"order_id":"A-1"}'
 ```
 
 Three things to know before reading a result.

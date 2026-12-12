@@ -99,6 +99,23 @@ export interface Harness {
   close(): Promise<void>;
 }
 
+/**
+ * Wraps your own tools so every invocation is still recorded.
+ *
+ * The recording is the whole point of the harness - "no tool ran" is the one
+ * assertion a refusal test cannot make from the status code - so swapping in
+ * your own surface must not cost you it.
+ */
+export function recording(tools: Tool[], calls: Harness['calls']): Tool[] {
+  return tools.map((tool) => ({
+    definition: tool.definition,
+    async run(args, meta): Promise<ToolResult> {
+      calls.push({ name: tool.definition.name, args });
+      return tool.run(args, meta);
+    },
+  }));
+}
+
 /** Tools that record every invocation, so a test can assert nothing ran. */
 function spyTools(calls: Harness['calls']): Tool[] {
   const make = (name: string, readOnly: boolean): Tool => ({
@@ -117,14 +134,19 @@ function spyTools(calls: Harness['calls']): Tool[] {
   return [make('list_tickets', true), make('add_ticket_comment', false)];
 }
 
-export async function startHarness(): Promise<Harness> {
+/**
+ * @param options.tools Your own tool surface, in place of the test doubles.
+ *   Every invocation is recorded either way, so the refusal tests keep working
+ *   against your tools. Omit it to get the doubles.
+ */
+export async function startHarness(options: { tools?: Tool[] } = {}): Promise<Harness> {
   const keys = await makeKeys();
   const calls: Harness['calls'] = [];
   const refusals: Harness['refusals'] = [];
 
   const server = createMcpHttpServer({
     config: TEST_CONFIG,
-    tools: spyTools(calls),
+    tools: options.tools ? recording(options.tools, calls) : spyTools(calls),
     keyStore: keys.keyStore,
     onRefusal: (reason, detail) => refusals.push({ reason, detail }),
   });

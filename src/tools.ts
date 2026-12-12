@@ -16,6 +16,15 @@
  * The rule nobody can check for you: the tier a tool is approved at describes
  * what the tool DECLARES. Giving a tool approved as a read a write side effect
  * defeats the entire approval, and no check from Ninjafy would see it.
+ *
+ * AND THE HALF A CLOSED SCHEMA DOES NOT BUY YOU. `additionalProperties: false`
+ * is a DECLARATION, published in `tools/list`. Nothing in this server enforces
+ * it: an argument object carrying a property the schema forbids is verified
+ * (the digest covers whatever was actually sent) and dispatched, and your
+ * `run` receives the extra property. The schema tells Ninjafy and the
+ * approving admin what the tool accepts; validating that the arguments match
+ * it is YOUR tool's job, before it acts on them. Treat `args` as untrusted
+ * input that merely arrived with a valid token.
  */
 
 /** A JSON Schema object, as published in `tools/list`. */

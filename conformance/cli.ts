@@ -66,7 +66,11 @@ async function keygen(argv: string[]): Promise<number> {
       '',
       'Next:',
       '  1. Serve the public key set at an https URL ending in /customer-mcp-jwks.json',
-      '     and set NINJAFY_JWKS_URL to it.',
+      '     and set NINJAFY_JWKS_URL to it. To do that locally, make a certificate as the',
+      '     README shows, then:',
+      '',
+      '         npm run conformance -- serve --cert local-tls/leaf.pem --key local-tls/leaf.key',
+      '',
       '  2. Start your server with NINJAFY_AUDIENCE and NINJAFY_ORG set to the values you',
       '     will pass to `probe`. Any UUID works while you develop, since you are minting',
       '     these tokens yourself. Generate one with:',
@@ -89,6 +93,92 @@ async function keygen(argv: string[]): Promise<number> {
     ].join('\n'),
   );
   return 0;
+}
+
+/**
+ * Serves the PUBLIC key set over https, which is the one step of the quick
+ * start that needs a program rather than a shell builtin.
+ *
+ * This exists because the instruction "serve it at an https URL" is not
+ * actionable on a laptop: it needs a listener and a certificate. Only the
+ * public half is served, so nothing secret is exposed by running it, and the
+ * path is fixed to the one suffix the server will accept.
+ */
+async function serve(argv: string[]): Promise<number> {
+  const jwksPath = resolve(flag(argv, 'jwks') ?? join(DEFAULT_KEY_DIR, 'jwks.json'));
+  const certPath = flag(argv, 'cert');
+  const keyPath = flag(argv, 'key');
+  const port = Number(flag(argv, 'port') ?? 8443);
+
+  if (!certPath || !keyPath) {
+    process.stderr.write(
+      'serve needs --cert and --key: an https listener needs a certificate, and the server\n' +
+        'refuses a key set URL that is not https. The README shows how to make a local one.\n',
+    );
+    return 2;
+  }
+
+  const jwks = await readFile(jwksPath, 'utf8');
+  const parsed = JSON.parse(jwks) as unknown;
+  // A private key in a file you are about to publish is the one mistake here
+  // that cannot be taken back, so it is refused rather than warned about.
+  //
+  // Both shapes have to be checked. `keygen` writes the public half as a key
+  // SET (`{ keys: [...] }`) and the private half as a BARE JWK, so a check
+  // that only walked `keys[]` would pass the private file straight through and
+  // publish it - which is exactly what happened the first time this was
+  // written, and the symptom was a server starting normally.
+  const isPrivate = (k: unknown) => typeof k === 'object' && k !== null && 'd' in k;
+  const candidates = [
+    parsed,
+    ...(typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { keys?: unknown[] }).keys)
+      ? ((parsed as { keys: unknown[] }).keys)
+      : []),
+  ];
+  if (candidates.some(isPrivate)) {
+    process.stderr.write(
+      `${jwksPath} contains a PRIVATE key (a "d" parameter). Serve conformance-keys/jwks.json, ` +
+        `never private-jwk.json.\n`,
+    );
+    return 2;
+  }
+
+  const { createServer } = await import('node:https');
+  const [cert, key] = await Promise.all([
+    readFile(resolve(certPath), 'utf8'),
+    readFile(resolve(keyPath), 'utf8'),
+  ]);
+
+  return new Promise<number>((done) => {
+    const server = createServer({ cert, key }, (req, res) => {
+      if (req.url?.endsWith('/customer-mcp-jwks.json')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(jwks);
+      } else {
+        res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not found"}');
+      }
+    });
+    server.on('error', (error) => {
+      process.stderr.write(`${String(error)}\n`);
+      done(2);
+    });
+    server.listen(port, '127.0.0.1', () => {
+      process.stdout.write(
+        [
+          '',
+          `Serving ${jwksPath} (public keys only) at`,
+          '',
+          `  https://localhost:${port}/.well-known/customer-mcp-jwks.json`,
+          '',
+          'Set NINJAFY_JWKS_URL to that, and NODE_EXTRA_CA_CERTS to the CA that signed',
+          `${certPath} BEFORE starting your server: it is read at process start.`,
+          '',
+          'Ctrl-C to stop. Any path ending in /customer-mcp-jwks.json is served here; the',
+          'port and the /.well-known/ prefix are your choice, only the suffix is checked.',
+          '',
+        ].join('\n'),
+      );
+    });
+  });
 }
 
 async function loadVectors(): Promise<ArgsVector[]> {
@@ -238,6 +328,8 @@ function usage(): void {
       'Conformance runner for a customer-hosted Ninjafy MCP server.',
       '',
       '  npm run conformance -- keygen [--out <dir>]',
+      '  npm run conformance -- serve --cert <cert.pem> --key <key.pem> \\',
+      '      [--jwks <jwks.json>] [--port 8443]',
       '  npm run conformance -- probe --url <url> --key <private-jwk.json> \\',
       '      --aud <uuid> --org <id> --read-tool <name> [--read-args <json>] [--no-vectors]',
       '',
@@ -252,6 +344,9 @@ let code: number;
 switch (command) {
   case 'keygen':
     code = await keygen(rest);
+    break;
+  case 'serve':
+    code = await serve(rest);
     break;
   case 'probe':
     code = await probe(rest);

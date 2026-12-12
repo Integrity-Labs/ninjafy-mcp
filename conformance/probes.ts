@@ -9,8 +9,12 @@
  *
  *   - A server that refuses everything passes every refusal probe. That is why
  *     the positive controls run FIRST and a failure among them ends the run as
- *     INCONCLUSIVE. Twelve green refusals with no working call behind them is
- *     the shape of a misconfigured server, not a compliant one.
+ *     INCONCLUSIVE. A column of green refusals with no working call behind them
+ *     is the shape of a misconfigured server, not a compliant one. The controls
+ *     are what make the refusals mean anything, so they must be able to fail:
+ *     the `tools/call` control checks that the call actually SUCCEEDED, because
+ *     MCP returns an unknown tool as a 200 carrying `isError: true` and a
+ *     control that accepted any result passed on a server with no such tool.
  *   - Refusal at the HTTP boundary is not proof that your tool handler did not
  *     run. Nothing reachable from outside your server can prove that. The
  *     in-process suite proves it with a recording double (see `test/auth.test.ts`);
@@ -117,6 +121,27 @@ export async function runConformance(opts: ProbeOptions): Promise<ConformanceRep
   const hasResult = (p: Posted) =>
     p.status === 200 && typeof p.body === 'object' && p.body !== null && 'result' in p.body;
 
+  /**
+   * A `tools/call` that actually WORKED, which is not the same as a 200
+   * carrying a `result`.
+   *
+   * MCP reports a tool-level failure INSIDE a successful JSON-RPC result, as
+   * `isError: true`, and an unknown tool name is one of those failures. So a
+   * control that accepted any `result` passed against a server that does not
+   * have the named tool at all - and therefore against a server whose
+   * `tools/call` path does not work in any respect, which is exactly the
+   * misconfiguration the INCONCLUSIVE verdict exists to catch.
+   */
+  const callSucceeded = (p: Posted) => {
+    if (!hasResult(p)) return false;
+    const result = (p.body as { result?: unknown }).result;
+    return !(
+      typeof result === 'object' &&
+      result !== null &&
+      (result as { isError?: unknown }).isError === true
+    );
+  };
+
   // ---------------------------------------------------------------- controls
   // These must pass, or the refusal probes below prove nothing.
   const controls: ProbeResult[] = [];
@@ -143,12 +168,14 @@ export async function runConformance(opts: ProbeOptions): Promise<ConformanceRep
     const got = await post(callBody(opts.readTool, opts.readArgs), token);
     controls.push({
       name: `control: a valid tools/call token is accepted for ${opts.readTool}`,
-      expected: '200 with a JSON-RPC result',
+      expected: '200 with a JSON-RPC result that is not a tool error',
       observed: describe(got),
-      outcome: hasResult(got) ? 'pass' : 'fail',
+      outcome: callSucceeded(got) ? 'pass' : 'fail',
       because:
         'A tools/call that cannot succeed with a correct token makes the tools/call refusals below ' +
-        'meaningless. Confirm the tool name and that these arguments satisfy its schema.',
+        'meaningless. Check that --read-tool names a tool this server really has, spelled exactly ' +
+        'as tools/list reports it, and that it succeeds with the arguments given: with no ' +
+        '--read-args it is called with none, so a tool with a required argument fails here.',
     });
   }
 
@@ -431,7 +458,17 @@ export async function runConformance(opts: ProbeOptions): Promise<ConformanceRep
 
 function describe(posted: Posted): string {
   if (posted.status === 200 && typeof posted.body === 'object' && posted.body !== null) {
-    if ('result' in posted.body) return '200 with a result';
+    if ('result' in posted.body) {
+      const result = (posted.body as { result?: unknown }).result;
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        (result as { isError?: unknown }).isError === true
+      ) {
+        return '200 with a tool error (isError: true), which is how an unknown tool answers';
+      }
+      return '200 with a result';
+    }
     if ('error' in posted.body) return '200 with a JSON-RPC error';
   }
   return String(posted.status);

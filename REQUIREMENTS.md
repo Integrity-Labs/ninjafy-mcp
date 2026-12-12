@@ -49,7 +49,7 @@ requirement.
 | `iss` | `ninjafy-customer-mcp-broker` | No other Ninjafy token uses this issuer |
 | `aud` | your integration's **row UUID**, issued by Ninjafy. No surface serves it yet | See the warning below |
 | `org` | your organization's Ninjafy id, issued alongside the `aud` | A second, independent tenant binding |
-| `exp` | not passed, with at most **30 seconds** of clock tolerance | Tokens live at most 60 seconds |
+| `exp` | present, and not in the past, with at most **30 seconds** of clock tolerance | Tokens live at most 60 seconds |
 | `mcp_method` | equal to the JSON-RPC method of the request in hand | Binds the token to one method |
 | `tool` | on `tools/call`, equal to the tool being called | Binds the token to one tool |
 | `args_sha256` | on `tools/call`, recomputed from the arguments you are about to run | Binds the token to one set of arguments |
@@ -135,6 +135,10 @@ your implementation against that file rather than against ours.
 * **Tools only.** No resources, prompts, sampling or elicitation. A server that
   can initiate requests back to the client is refused.
 * **Closed schemas.** Every `inputSchema` sets `additionalProperties: false`.
+  This is a declaration, and nothing in the transport enforces it: the token's
+  digest covers the arguments that were actually sent, so an object carrying a
+  property your schema forbids verifies correctly and reaches your tool.
+  Validating arguments against the schema you published is your tool's job.
   An open schema means the arguments a human approved are not the only arguments
   the tool can receive.
 * **Stable names.** A renamed tool is a new tool and needs approving again.

@@ -149,7 +149,7 @@ describe('a server that refuses everything', () => {
     await startServer({ audience: '00000000-0000-4000-8000-000000000000' });
   });
 
-  it('is reported INCONCLUSIVE, not as twelve passing refusals', async () => {
+  it('is reported INCONCLUSIVE, not as a column of passing refusals', async () => {
     const report = await runConformance({
       url,
       sign,
@@ -164,6 +164,45 @@ describe('a server that refuses everything', () => {
     expect(report.verdict).toBe('inconclusive');
     expect(report.controls.every((c) => c.outcome === 'fail')).toBe(true);
     // Nothing was run after the controls failed, and nothing is reported as passing.
+    expect(report.refusals.every((r) => r.outcome === 'skipped')).toBe(true);
+    expect(report.protocol).toEqual([]);
+    expect(report.vectors).toEqual([]);
+  });
+});
+
+describe('a server that does not have the named read tool', () => {
+  beforeEach(async () => {
+    // The server is entirely healthy. Only the name passed to --read-tool is
+    // wrong, which is the likeliest operator mistake there is.
+    await startServer();
+  });
+
+  it('is INCONCLUSIVE, because a tool that does not exist cannot be a positive control', async () => {
+    // Before the isError check, this returned PASS with exit 0: MCP answers an
+    // unknown tool with a 200 carrying a result, so a server with NO working
+    // tools/call path at all passed every probe in the run.
+    const report = await runConformance({
+      url,
+      sign,
+      signForeign,
+      audience: AUDIENCE,
+      organizationId: ORG,
+      readTool: 'definitely_not_a_tool',
+      readArgs: {},
+      vectors: await loadVectors(),
+    });
+
+    expect(report.verdict).toBe('inconclusive');
+
+    const call = report.controls.find((c) => c.name.includes('definitely_not_a_tool'));
+    expect(call?.outcome).toBe('fail');
+    // The operator has to be able to tell this from a refusal, so the reason
+    // names the tool error rather than reporting a bare 200.
+    expect(call?.observed).toContain('isError');
+
+    // tools/list is unaffected: the server is fine, the name was not.
+    expect(report.controls.find((c) => c.name.includes('tools/list'))?.outcome).toBe('pass');
+    // And nothing downstream is reported as having passed.
     expect(report.refusals.every((r) => r.outcome === 'skipped')).toBe(true);
     expect(report.protocol).toEqual([]);
     expect(report.vectors).toEqual([]);
