@@ -22,7 +22,7 @@
  * mutated method, turning a replay attempt into a denial of the legitimate
  * call that token was for.
  */
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Config } from './config.js';
 import { argsSha256, CanonicalJsonError } from './canonical-json.js';
 import type { JtiStore } from './jti-store.js';
@@ -35,6 +35,10 @@ const EXPECTED_ISSUER = 'ninjafy-customer-mcp-broker';
 export type RefusalReason =
   | 'no-token'
   | 'bad-signature-or-claims'
+  // The key set could not be READ: DNS, TLS, timeout, a 5xx. Separate from a
+  // bad token because the cause and the fix are entirely different, and
+  // reporting it as a token fault sends the operator to inspect a good token.
+  | 'keyset-unreachable'
   | 'wrong-organization'
   | 'method-mismatch'
   | 'tool-mismatch'
@@ -67,6 +71,46 @@ export interface Verifier {
  *   cannot disable a check: a key set is still required and still has to verify
  *   the signature.
  */
+/**
+ * Which of two unrelated faults just happened.
+ *
+ * `jwtVerify` does the key-set FETCH as well as the cryptography, so one catch
+ * covers "this token is wrong" and "I could not reach the key set". Every
+ * failure of either kind is still a uniform 401 to the caller; this only
+ * decides what the operator reads in the log, which is their sole diagnostic.
+ *
+ * The rule: jose raises its own `JOSEError` subclasses for anything it decided
+ * about the token, so anything NOT one of those reached us from the fetch
+ * underneath. `JWKSTimeout` is the exception that must be reclassified: it is a
+ * `JOSEError` and it is squarely a reachability problem.
+ *
+ * `error.message` alone is the bare string `fetch failed`, which names nothing.
+ * The TLS or DNS code lives on `error.cause`, so it is pulled out here.
+ */
+export function classifyVerifyFailure(error: unknown): {
+  ok: false;
+  reason: RefusalReason;
+  detail: string;
+} {
+  const unreachable =
+    error instanceof joseErrors.JWKSTimeout || !(error instanceof joseErrors.JOSEError);
+  if (!unreachable) {
+    return { ok: false, reason: 'bad-signature-or-claims', detail: errorMessage(error) };
+  }
+  const cause = (error as { cause?: unknown }).cause;
+  const causeCode =
+    cause && typeof cause === 'object' && 'code' in cause ? String((cause as { code: unknown }).code) : undefined;
+  return {
+    ok: false,
+    reason: 'keyset-unreachable',
+    detail: causeCode ? `${errorMessage(error)} (cause: ${causeCode})` : errorMessage(error),
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'verification failed';
+}
+
 export function createVerifier(config: Config, jtiStore: JtiStore, keyStore?: JWTVerifyGetKey): Verifier {
   // Caches the key set and refetches on an unknown key id.
   const keys = keyStore ?? createRemoteJWKSet(config.jwksUrl);
@@ -94,11 +138,7 @@ export function createVerifier(config: Config, jtiStore: JtiStore, keyStore?: JW
           requiredClaims: ['exp', 'jti', 'org', 'mcp_method'],
         }));
       } catch (error) {
-        return {
-          ok: false,
-          reason: 'bad-signature-or-claims',
-          detail: error instanceof Error ? error.message : 'verification failed',
-        };
+        return classifyVerifyFailure(error);
       }
 
       // The organization binding. `aud` already pins the integration row, and

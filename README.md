@@ -80,16 +80,61 @@ npm run dev       # listens on :8080
 ```
 
 **Generate them once and keep them.** The comparison is an exact string match,
-so a fresh UUID in your next shell makes every token fail as a bare `401` with
-nothing to say why. For the same reason, beware that `uuidgen` on macOS prints
+so a fresh UUID in your next shell makes every token fail as a bare `401`. The
+401 itself says nothing, deliberately, but the server's log does: read it. Every
+refusal prints one line, and a mismatch here prints
+
+```
+[auth] refused tools/list: bad-signature-or-claims (unexpected "aud" claim value)
+```
+
+which names the problem exactly. That line is your only diagnostic, so when
+something is refused and you cannot see why, it is the first thing to look at.
+For the same reason, beware that `uuidgen` on macOS prints
 UPPERCASE while `crypto.randomUUID()` prints lowercase: mixing the two is a
 mismatch that looks exactly like a broken server. Pick one and use that exact
 string everywhere, including the conformance runner's `--aud` and `--org`.
 
 `NINJAFY_JWKS_URL` is the one value you cannot invent, because the server
 fetches it. Generate a test key set with `npm run conformance -- keygen` and
-serve it at an https URL whose path ends in `/customer-mcp-jwks.json`. See
-"Checking a deployed server" below.
+serve it at an https URL whose path ends in `/customer-mcp-jwks.json`.
+
+### Serving your own test key set over https
+
+`conformance-keys/jwks.json` holds public keys only, so it is safe to put
+anywhere. `https` is required and not negotiable, which leaves two routes.
+
+**Upload it to any static https host** you already use, at a path ending in
+`/customer-mcp-jwks.json`. Nothing else is needed: the certificate is already
+trusted, and a published public key set is not a secret.
+
+**Or serve it locally**, which needs a certificate your Node process trusts.
+A self-signed certificate is not enough on its own, because `NODE_EXTRA_CA_CERTS`
+trusts an *issuer*; serve a certificate signed by a local CA and point Node at
+that CA:
+
+```bash
+# a local CA, then a certificate for localhost signed by it
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 7 \
+  -subj "/CN=Local Test CA" -addext "basicConstraints=critical,CA:TRUE"
+openssl req -new -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr \
+  -subj "/CN=localhost"
+openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
+  -out leaf.pem -days 7 \
+  -extfile <(printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth')
+
+# serve conformance-keys/jwks.json over https with leaf.pem, then start the
+# server with the CA trusted. This is read at process start, so it must be set
+# before the server boots, not after.
+export NODE_EXTRA_CA_CERTS="$PWD/ca.pem"
+export NINJAFY_JWKS_URL='https://localhost:8443/.well-known/customer-mcp-jwks.json'
+```
+
+**Never reach for `NODE_TLS_REJECT_UNAUTHORIZED=0`.** It makes this work by
+switching off the verification you are here to test, and it passes just as
+happily against a key set an attacker is serving.
+
+See "Checking a deployed server" below.
 
 ### The real values, and why you cannot get them yet
 
@@ -107,6 +152,27 @@ replayed against your server.
 Configuration is resolved before the server listens, so a missing or wrong value
 is a crash on deploy rather than a server quietly accepting things it cannot
 verify.
+
+That covers the **shape** of each value, which is all the server can check
+without a network call. A `NINJAFY_JWKS_URL` that is well formed but unreachable,
+or served under a certificate this process does not trust, starts normally and
+then refuses every call. It is not mistaken for a bad token: those refusals are
+logged as `keyset-unreachable`, with the underlying TLS or DNS code, which is a
+different fault with a different fix.
+
+### Serving your own tools
+
+`src/main.ts` passes no tools, so it serves the demo surface from
+`src/tools.ts`. Replace them either way round: edit that file in place, or keep
+your surface in your own module and hand it over, which is what the tests do.
+
+```ts
+createMcpHttpServer({ config, tools: createMyTools() }).listen(config.port);
+```
+
+Either way the rules in `src/tools.ts` still apply, and `Deps` in
+`src/server.ts` is where the other seams are: the token id store, and a refusal
+hook for your own logging.
 
 ## The test suite is the point
 
