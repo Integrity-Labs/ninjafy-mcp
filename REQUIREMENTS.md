@@ -152,8 +152,11 @@ your implementation against that file rather than against ours.
   on a replay.
 * **Bounded results.** Stay within the result size limit and return `text` or
   structured content. Return a reference for anything larger.
-* **Timeouts.** A tool returns within **30 seconds**. Longer work returns a job
-  handle plus a read tool to poll it.
+* **Timeouts.** A tool returns within **20 seconds**. Ninjafy cuts the call off
+  at **25 seconds**: the extra time covers the MCP handshake and the `tools/list`
+  check that run before your tool, and a call still running at 25 seconds is
+  recorded as an unknown outcome even if it later completes. Longer work returns
+  a job handle plus a read tool to poll it.
 
 ## 4. How the server is deployed
 
@@ -207,5 +210,5 @@ here rather than left implied.**
 - [ ] Implementation passes `vectors/args-sha256.json`
 - [ ] Tools only, closed schemas, honest annotations, stable names
 - [ ] Write tools honour `_meta.idempotencyKey`
-- [ ] Results bounded, tools return within 30 seconds
+- [ ] Results bounded, tools return within 20 seconds (Ninjafy's hard limit is 25)
 - [ ] Deployment reaches production only via human-reviewed merge

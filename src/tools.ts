@@ -69,7 +69,7 @@ export interface Tool {
 }
 
 /** A tool must return within this long. Longer work returns a job handle. */
-export const TOOL_TIMEOUT_MS = 30_000;
+export const TOOL_TIMEOUT_MS = 20_000;
 /** Results are bounded. Anything larger returns a reference, not the payload. */
 export const MAX_RESULT_CHARS = 32_000;
 
