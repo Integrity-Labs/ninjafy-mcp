@@ -6,8 +6,9 @@ Nothing on the Ninjafy side issues these tokens yet, and no Ninjafy console scre
 yet approves a server built to this document. It is published early so that the
 contract can be reviewed, and so an agent building such a server has something
 concrete to build to. **Do not put a server built to this version into production
-expecting Ninjafy to call it.** The contract version above changes when anything
-normative here changes.
+expecting Ninjafy to call it.** While this is a draft the version stays
+0.1.0-draft, and changes are recorded in this repository's history. After that, it
+changes whenever anything normative here changes.
 
 ## What this is
 
