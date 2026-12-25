@@ -6,8 +6,9 @@ Nothing on the Ninjafy side issues these tokens yet, and no Ninjafy console scre
 yet approves a server built to this document. It is published early so that the
 contract can be reviewed, and so an agent building such a server has something
 concrete to build to. **Do not put a server built to this version into production
-expecting Ninjafy to call it.** The contract version above changes when anything
-normative here changes.
+expecting Ninjafy to call it.** While this is a draft the version stays
+0.1.0-draft, and changes are recorded in this repository's history. After that, it
+changes whenever anything normative here changes.
 
 ## What this is
 
@@ -48,7 +49,7 @@ requirement.
 | `typ` (header) | `ninjafy-mcp-call+jwt` | Separates this token family from every other |
 | `iss` | `ninjafy-customer-mcp-broker` | No other Ninjafy token uses this issuer |
 | `aud` | your integration's **row UUID**, issued by Ninjafy. No surface serves it yet | See the warning below |
-| `org` | your organization's Ninjafy id, issued alongside the `aud` | A second, independent tenant binding |
+| `org` | your organization's Ninjafy id, a **UUID** issued alongside the `aud`. Compare it as an exact string | A second, independent tenant binding |
 | `exp` | present, and not in the past, with at most **30 seconds** of clock tolerance | Tokens live at most 60 seconds |
 | `mcp_method` | equal to the JSON-RPC method of the request in hand | Binds the token to one method |
 | `tool` | on `tools/call`, equal to the tool being called | Binds the token to one tool |
@@ -126,6 +127,12 @@ agrees with ours:
 form. **Refuse them rather than turning them into `null`**, which would produce
 a digest no conforming implementation can reproduce.
 
+**Refuse a lone surrogate too**, in a string or in a property name. That is half
+of a UTF-16 pair, such as the JSON escape `\ud83d` with nothing after it. RFC 8785
+section 3.2.2.2 requires an error. Don't escape, replace or drop it. Unlike the
+values above it can arrive over the wire. Ninjafy never mints a token for one, so
+refuse the call with the same uniform 401.
+
 `vectors/args-sha256.json` beside this file states the arguments, the canonical
 string and the digest for every case that has ever caused a disagreement. Test
 your implementation against that file rather than against ours.
@@ -139,17 +146,24 @@ your implementation against that file rather than against ours.
   digest covers the arguments that were actually sent, so an object carrying a
   property your schema forbids verifies correctly and reaches your tool.
   Validating arguments against the schema you published is your tool's job.
+  Validate before acting, and report a bad argument as a normal tool result with
+  `isError: true` and a message saying what to fix, not as a JSON-RPC error.
   An open schema means the arguments a human approved are not the only arguments
   the tool can receive.
 * **Stable names.** A renamed tool is a new tool and needs approving again.
   Treat tool names as part of your published interface.
 * **Honest annotations.** Set `readOnlyHint` and `destructiveHint` truthfully.
   They inform the reviewing administrator and never replace that person's
-  judgement.
+  judgement. For a write, set `readOnlyHint: false`, and set `destructiveHint` to
+  `true` if it can change or remove something that already exists, or `false` if
+  it only adds.
 * **Idempotent writes.** A write tool must honour `_meta.idempotencyKey`. An
   approved call may execute well after it was requested, and a retried approval
   must not act twice. Record the result against the key and return that record
-  on a replay.
+  on a replay. The key is at `params._meta.idempotencyKey`, beside
+  `params.arguments` and not inside it, so `args_sha256` does not cover it.
+  Honouring it does not make `idempotentHint` true: that hint is about repeating
+  the same arguments, and the same arguments with a new key act again.
 * **Bounded results.** Stay within the result size limit and return `text` or
   structured content. Return a reference for anything larger.
 * **Timeouts.** A tool returns within **20 seconds**. Ninjafy cuts the call off
@@ -186,10 +200,14 @@ all six. One acceptance means the server is refused.
 **Three things are outside what any check of ours can establish. They are stated
 here rather than left implied.**
 
-1. **The tier a tool is approved at describes what the tool DECLARES.** It is our
-   reading of your tool's declaration, not a guarantee about what the tool does
-   when it runs. A tool approved as a read that writes is not something we can
-   detect.
+1. **The tier a tool is approved at describes what the tool DECLARES.** A tier
+   decides how much approval a tool needs before each call. From least to most
+   strict they are read, write, high-risk write, destructive write and admin. Your
+   administrator chooses one for each tool when approving the server. It is never
+   taken from your annotations, and a tool nobody chose a tier for is treated as a
+   high-risk write. It rests on your tool's declaration and is not a
+   guarantee about what the tool does when it runs. A tool approved as a read that
+   writes is not something we can detect.
 2. **The probes only exercise `tools/list`.** Passing them shows that
    verification exists on that path. It does not show that your `tools/call`
    path goes through it. That is why section 2 asks for one verification step

@@ -1,8 +1,8 @@
 /**
  * Conformance runner, command line.
  *
- * Two steps, because your server reads its key set from an https URL that it
- * resolves at boot and will not start without:
+ * Two steps, because your server reads its keys from an https URL. It won't start
+ * without a well-formed one, and fetches the keys when a call first needs them:
  *
  *   1. `keygen` produces a throwaway ES256 key pair. Serve the public half,
  *      verbatim, at an https URL whose path ends in /customer-mcp-jwks.json,

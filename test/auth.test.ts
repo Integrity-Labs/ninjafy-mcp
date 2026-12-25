@@ -11,6 +11,7 @@
  * already committed is not a refusal, and a status code alone cannot tell the
  * difference.
  */
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AUDIENCE,
@@ -186,6 +187,19 @@ describe('refusals on tools/call, which the approval probes cannot reach', () =>
     const res = await h.post(toolsCallRequest('add_ticket_comment', { value: 'tampered' }), token);
     expect(res.status).toBe(401);
     expect(h.refusals.at(-1)?.reason).toBe('arguments-mismatch');
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('refuses arguments holding a lone surrogate, even when the digest matches the escaped text', async () => {
+    // What a minter that escapes instead of refusing would sign. JSON carries the lone half as \ud83d.
+    const args = { value: 'half \ud83d' };
+    const claims = {
+      ...validClaims({ method: 'tools/call', tool: 'list_tickets', args: ARGS }),
+      args_sha256: createHash('sha256').update(JSON.stringify(args), 'utf8').digest('hex'),
+    };
+    const res = await h.post(toolsCallRequest('list_tickets', args), await h.keys.sign(claims));
+    expect(res.status).toBe(401);
+    expect(h.refusals.at(-1)?.reason).toBe('arguments-not-canonicalisable');
     expect(h.calls).toHaveLength(0);
   });
 

@@ -35,7 +35,7 @@ const file = JSON.parse(
 describe('canonical JSON vectors', () => {
   it('the file has not been emptied, which would make every case below vacuous', () => {
     expect(file.vectors.length).toBeGreaterThanOrEqual(10);
-    expect(file.rejected.length).toBeGreaterThanOrEqual(3);
+    expect(file.rejected.length).toBeGreaterThanOrEqual(5);
   });
 
   it.each(file.vectors.map((v) => [v.name, v] as const))('%s', (_name, vector) => {
@@ -51,6 +51,33 @@ describe('canonical JSON vectors', () => {
     expect(names).toContain('object keys are sorted');
     expect(names).toContain('keys sort by UTF-16 code unit, not by code point');
     expect(names).toContain('absent arguments hash as an empty object');
+  });
+});
+
+it('the negative zero vector really holds -0', () => {
+  // Any tool that re-saves the file writes 0, and the case would then pass without testing it.
+  const vector = file.vectors.find((v) => v.name === 'negative zero serialises as zero');
+  expect(Object.is((vector?.arguments as { n: number }).n, -0)).toBe(true);
+});
+
+describe('lone surrogates are refused, in values and in property names', () => {
+  // The two halves of 😀, U+1F600.
+  const [HIGH, LOW] = ['\ud83d', '\ude00'];
+
+  it.each([
+    ['a high half alone', HIGH],
+    ['a low half alone', LOW],
+    ['a high half before other text', `${HIGH}x`],
+    ['the halves in the wrong order', `${LOW}${HIGH}`],
+    ['a high half next to a valid pair', `${HIGH}${HIGH}${LOW}`],
+  ])('%s', (_name, text) => {
+    expect(() => canonicalJson({ a: text })).toThrow(/a string contains a lone surrogate/);
+    expect(() => canonicalJson({ [text]: 1 })).toThrow(/a property name contains a lone surrogate/);
+    expect(() => canonicalJson({ a: [{ b: text }] })).toThrow(CanonicalJsonError);
+  });
+
+  it('a valid pair is kept as it is', () => {
+    expect(canonicalJson({ [`${HIGH}${LOW}`]: `${HIGH}${LOW}` })).toBe('{"😀":"😀"}');
   });
 });
 

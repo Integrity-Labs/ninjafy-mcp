@@ -26,15 +26,36 @@
  *      negative zero.
  *
  * WHAT THIS DELIBERATELY REFUSES. `undefined`, `NaN` and the infinities are
- * not JSON values. A canonicaliser that quietly turns them into `null` will
- * produce a digest that no conforming implementation can reproduce, and the
- * failure surfaces much later as an authentication error. So they throw here.
- * Arguments that arrived over JSON-RPC can never contain them; a value that
- * does came from your own code, which is the bug this throw is reporting.
+ * not JSON values, and a LONE SURROGATE (half of a UTF-16 pair) has no canonical
+ * form: RFC 8785 section 3.2.2.2 requires an error. A canonicaliser that quietly
+ * turns them into something else will produce a digest that no conforming
+ * implementation can reproduce, and the failure surfaces much later as an
+ * authentication error. So they throw here.
+ * Arguments that arrived over JSON-RPC can never contain the first three; a
+ * value that does came from your own code, which is the bug this throw is
+ * reporting. A lone surrogate CAN arrive, because JSON accepts the escape
+ * `\ud83d` on its own. Ninjafy never mints a token for one, so refuse the call.
  */
 import { createHash } from 'node:crypto';
 
 export class CanonicalJsonError extends Error {}
+
+/**
+ * A string as canonical JSON, or an error if it holds a lone surrogate.
+ *
+ * Escaping or replacing one instead gives a digest that another implementation
+ * won't reproduce, and replacing makes two different inputs share a digest. The
+ * `u` flag reads a valid pair as one character, so this matches lone halves only.
+ */
+function canonicalString(value: string, what: 'string' | 'property name'): string {
+  if (/\p{Surrogate}/u.test(value)) {
+    throw new CanonicalJsonError(
+      `a ${what} contains a lone surrogate, which has no canonical form (RFC 8785 section 3.2.2.2).`,
+    );
+  }
+  // JSON.stringify's two-character escapes are the ones RFC 8785 requires.
+  return JSON.stringify(value);
+}
 
 /** RFC 8785 canonical JSON, restricted to JSON-representable values. */
 export function canonicalJson(value: unknown): string {
@@ -54,10 +75,7 @@ export function canonicalJson(value: unknown): string {
       return JSON.stringify(value === 0 ? 0 : value) as string;
 
     case 'string':
-      // JSON.stringify has been well-formed since ES2019: lone surrogates are
-      // escaped rather than emitted raw, and the two-character escapes match
-      // what RFC 8785 requires.
-      return JSON.stringify(value);
+      return canonicalString(value, 'string');
 
     case 'object': {
       if (Array.isArray(value)) {
@@ -73,7 +91,7 @@ export function canonicalJson(value: unknown): string {
               `omit the property instead of setting it, or a digest Ninjafy cannot reproduce is produced.`,
           );
         }
-        return `${JSON.stringify(key)}:${canonicalJson(member)}`;
+        return `${canonicalString(key, 'property name')}:${canonicalJson(member)}`;
       });
       return `{${members.join(',')}}`;
     }
