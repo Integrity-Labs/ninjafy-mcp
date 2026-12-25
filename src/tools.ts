@@ -49,7 +49,8 @@ export interface ToolDefinition {
 
 export interface ToolCallMeta {
   /**
-   * Ninjafy sends this on write calls. An approved call may execute long after
+   * Ninjafy sends this on write calls, at `params._meta.idempotencyKey`: beside the
+   * arguments, so it isn't covered by `args_sha256`. An approved call may execute long after
    * it was requested, and a retried approval must not act twice, so a write
    * tool must return the recorded result rather than repeating the effect.
    */
@@ -141,6 +142,8 @@ export function createDemoTools(): Tool[] {
           required: ['ticket_id', 'comment'],
           additionalProperties: false,
         },
+        // Only adds, so not destructive. Not idempotent either: the same arguments
+        // with a new idempotency key add a second comment.
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       async run(args, meta) {

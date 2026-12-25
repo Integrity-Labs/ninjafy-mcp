@@ -74,8 +74,9 @@
     },
     {
       "name": "negative zero serialises as zero",
+      "note": "The input really is -0, which JSON can carry. Re-saving this file with a tool that writes 0 stops the case testing anything.",
       "arguments": {
-        "n": 0
+        "n": -0
       },
       "canonical": "{\"n\":0}",
       "args_sha256": "f3013f933b9fb80ab6d995e7ad9da36f683837ba1d81e950c943d40111eac2f0"
@@ -105,6 +106,15 @@
       },
       "canonical": "{\"s\":\"café 中文\"}",
       "args_sha256": "485676bda478df69ff0ef72a5ecd30017681e119ecfd9e2d257025782cbfa2ba"
+    },
+    {
+      "name": "a surrogate pair is one character, not two lone halves",
+      "note": "Only a surrogate without its partner is refused. See the rejected cases.",
+      "arguments": {
+        "s": "ok 😀"
+      },
+      "canonical": "{\"s\":\"ok 😀\"}",
+      "args_sha256": "041255fdc1f18683339f89e6b90e743ecebd8ed573d75020a1663d52919e324a"
     },
     {
       "name": "booleans and null are literals",
@@ -141,6 +151,16 @@
       "name": "Infinity",
       "note": "{ \"a\": Infinity }",
       "why": "Not a JSON number and has no canonical form."
+    },
+    {
+      "name": "lone high surrogate",
+      "note": "{ \"a\": \"\\ud83d\" }",
+      "why": "RFC 8785 section 3.2.2.2 requires an error. Escaping it gives a digest other implementations won't reproduce, and replacing it makes two different inputs share one digest. The same applies to a property name."
+    },
+    {
+      "name": "lone low surrogate",
+      "note": "{ \"a\": \"\\ude00\" }",
+      "why": "As for a lone high surrogate."
     }
   ]
 }

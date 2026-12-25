@@ -131,6 +131,10 @@ the same hand agree with each other by construction, so only shared data
 catches a real disagreement. The conformance runner reads its digests from that
 file for the same reason.
 
+The file also lists what to **refuse**: `undefined`, `NaN`, the infinities, and a
+lone surrogate in a string or a property name. Only the last can arrive over the
+wire, so it is the one an implementation tends to miss.
+
 ## What the approving admin needs from you
 
 Collect these as you go, rather than reconstructing them later:

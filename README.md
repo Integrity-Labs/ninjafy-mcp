@@ -65,10 +65,11 @@ variables, all required, with no way to disable verification.
 
 ### You do not need anything from Ninjafy to start
 
-Generate your own audience and org id. The server checks only that the audience
-is a **UUID**, never that it is a real one, and while you are developing you are
-minting the test tokens as well, so any UUID works as long as the same one goes
-in both places.
+Generate your own audience and org id. The real ones are both UUIDs. The server
+checks only that the audience is a **UUID**, never that it is a real one, and it
+doesn't check the org id's format. While you are developing you are minting the
+test tokens as well, so any UUID works as long as the same one goes in both
+places.
 
 ```bash
 node -e 'console.log(crypto.randomUUID())'   # your development audience
@@ -211,6 +212,9 @@ npx tsx dev-local.ts
 
 ### Calling it by hand
 
+The examples use `/mcp`, but this server answers a POST on any path. If you put
+it behind a proxy, route only the path you publish.
+
 Every call needs its own token, minted for that exact call: a token is
 single-use, and a `tools/call` token is bound to the tool name and the
 arguments. The runner's minting helpers in `conformance/mint.ts` are plain
@@ -310,6 +314,14 @@ createMcpHttpServer({ config, tools: createMyTools() }).listen(config.port);
 The test harness takes them too, so the refusal tests keep working against your
 surface rather than the demo one: `startHarness({ tools: createMyTools() })`
 records every invocation, which is what lets a test assert that nothing ran.
+
+Each tool needs a `title`. It is optional in MCP and the contract doesn't ask for
+one, but the types in `src/tools.ts` do, so a tool without one won't compile.
+
+Check the arguments at the start of `run`, because nothing checks them against
+your schema first. Return `isError: true` with a message for a bad one. An error
+thrown from `run` reaches the caller the same way, message included, so don't
+throw anything you wouldn't show them.
 
 Either way the rules in `src/tools.ts` still apply, and `Deps` in
 `src/server.ts` is where the other seams are: the token id store, a refusal
