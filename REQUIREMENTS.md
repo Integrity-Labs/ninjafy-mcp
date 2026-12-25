@@ -199,11 +199,12 @@ all six. One acceptance means the server is refused.
 **Three things are outside what any check of ours can establish. They are stated
 here rather than left implied.**
 
-1. **The tier a tool is approved at describes what the tool DECLARES.** A tier is
-   how much approval a tool needs before each call, from a read up to a high-risk
-   write. Your administrator chooses one for each tool when approving the server.
-   It is never taken from your annotations, and a tool nobody chose a tier for is
-   treated as a high-risk write. It rests on your tool's declaration and is not a
+1. **The tier a tool is approved at describes what the tool DECLARES.** A tier
+   decides how much approval a tool needs before each call. From least to most
+   strict they are read, write, high-risk write, destructive write and admin. Your
+   administrator chooses one for each tool when approving the server. It is never
+   taken from your annotations, and a tool nobody chose a tier for is treated as a
+   high-risk write. It rests on your tool's declaration and is not a
    guarantee about what the tool does when it runs. A tool approved as a read that
    writes is not something we can detect.
 2. **The probes only exercise `tools/list`.** Passing them shows that
